@@ -75,7 +75,7 @@ class MessageDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAM
                 messages.add(StoredMessage(cursor.getLong(0), cursor.getString(1), cursor.getLong(2)))
             }
         }
-        return messages.reversed()
+        return messages
     }
 
     fun markRead(id: Long) {

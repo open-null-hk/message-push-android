@@ -6,11 +6,14 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -28,6 +31,17 @@ class MessagePushService : Service() {
         .writeTimeout(15, TimeUnit.SECONDS)
         .pingInterval(4, TimeUnit.MINUTES)
         .build()
+    private val largeNotificationIcon: Bitmap by lazy {
+        val size = 192
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(ContextCompat.getColor(this, R.color.ic_launcher_background))
+        ContextCompat.getDrawable(this, R.mipmap.ic_launcher)?.apply {
+            setBounds(0, 0, size, size)
+            draw(canvas)
+        }
+        bitmap
+    }
     private lateinit var credentials: DeviceCredentials
     private var webSocket: WebSocket? = null
     private var serverUrl: String? = null
@@ -180,6 +194,7 @@ class MessagePushService : Service() {
         val openApp = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, "connection")
             .setSmallIcon(R.drawable.ic_notification)
+            .setLargeIcon(largeNotificationIcon)
             .setContentTitle("Message Push")
             .setContentText(text)
             .setContentIntent(openApp)
@@ -201,6 +216,7 @@ class MessagePushService : Service() {
         )
         val message = NotificationCompat.Builder(this, MESSAGE_CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
+            .setLargeIcon(largeNotificationIcon)
             .setContentTitle("新消息")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))

@@ -126,7 +126,7 @@ class MainActivity : AppCompatActivity() {
             if (target != null) {
                 messageScroll.smoothScrollTo(0, (target.top - 48).coerceAtLeast(0))
             } else {
-                messageScroll.fullScroll(View.FOCUS_DOWN)
+                messageScroll.smoothScrollTo(0, 0)
             }
         }
     }
