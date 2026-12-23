@@ -9,3 +9,5 @@ message-push.png
 message-push.xml
 notification.txt
 window.xml
+/signing/
+/.keystore-tools/

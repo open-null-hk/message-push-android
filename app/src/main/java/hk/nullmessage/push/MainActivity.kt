@@ -7,14 +7,17 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.format.DateUtils
 import android.view.View
+import android.widget.Button
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -26,6 +29,7 @@ import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
     private lateinit var connectionStatus: TextView
@@ -34,6 +38,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var messageScroll: ScrollView
     private lateinit var messageContainer: LinearLayout
     private lateinit var emptyState: View
+    private lateinit var updateCard: View
+    private lateinit var updateText: TextView
+    private val updateChecker = UpdateChecker()
+    private val updateExecutor = Executors.newSingleThreadExecutor()
+    private var availableUpdate: AvailableUpdate? = null
+    private var updateChecking = false
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -66,6 +76,14 @@ class MainActivity : AppCompatActivity() {
         messageScroll = findViewById(R.id.messageScroll)
         messageContainer = findViewById(R.id.messageContainer)
         emptyState = findViewById(R.id.emptyState)
+        updateCard = findViewById(R.id.updateCard)
+        updateText = findViewById(R.id.updateText)
+        findViewById<Button>(R.id.updateButton).setOnClickListener {
+            availableUpdate?.let { update ->
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl)))
+            }
+        }
+        findViewById<TextView>(R.id.checkUpdateButton).setOnClickListener { checkForUpdates(manual = true) }
         findViewById<ImageButton>(R.id.settingsButton).setOnClickListener {
             startActivity(Intent(this, ConnectionActivity::class.java))
         }
@@ -78,6 +96,7 @@ class MainActivity : AppCompatActivity() {
         renderMessages(requestedMessageId(intent))
         requestNotificationPermission()
         startService(Intent(this, MessagePushService::class.java).putExtra(MessagePushService.EXTRA_SERVER_URL, MessageStore.serverUrl(this)))
+        checkForUpdates()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -142,6 +161,34 @@ class MainActivity : AppCompatActivity() {
         statusIndicator.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, color))
     }
 
+    private fun checkForUpdates(manual: Boolean = false) {
+        val preferences = getSharedPreferences("updates", MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (!manual && now - preferences.getLong("lastCheckedAt", 0) < 6 * 60 * 60 * 1000) return
+        if (updateChecking) return
+        updateChecking = true
+        preferences.edit().putLong("lastCheckedAt", now).apply()
+        if (manual) Toast.makeText(this, "正在检查 GitHub Releases", Toast.LENGTH_SHORT).show()
+        updateExecutor.execute {
+            val result = runCatching { updateChecker.findUpdate(BuildConfig.VERSION_NAME) }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                updateChecking = false
+                result.onSuccess { update ->
+                    availableUpdate = update
+                    updateCard.visibility = if (update == null) View.GONE else View.VISIBLE
+                    if (update != null) {
+                        updateText.text = "发现新版本 v${update.version}"
+                    } else if (manual) {
+                        Toast.makeText(this, "已是最新版本", Toast.LENGTH_SHORT).show()
+                    }
+                }.onFailure {
+                    if (manual) Toast.makeText(this, "暂时无法检查更新", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
     private fun requestNotificationPermission() {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 100)
@@ -150,6 +197,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         LocalBroadcastManager.getInstance(this).unregisterReceiver(receiver)
+        updateExecutor.shutdownNow()
         super.onDestroy()
     }
 }
