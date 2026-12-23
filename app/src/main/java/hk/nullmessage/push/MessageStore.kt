@@ -11,16 +11,24 @@ object MessageStore {
     const val TEXT = "text"
 
     fun status(context: Context, text: String) {
+        state(context).edit().putString(STATUS, text).apply()
         LocalBroadcastManager.getInstance(context).sendBroadcast(Intent(STATUS).putExtra(TEXT, text))
     }
+
+    fun status(context: Context): String = state(context).getString(STATUS, "未连接")!!
 
     fun message(context: Context, text: String) {
         LocalBroadcastManager.getInstance(context).sendBroadcast(Intent(MESSAGE).putExtra(TEXT, text))
     }
 
     fun device(context: Context, deviceId: String) {
+        state(context).edit().putString(DEVICE, deviceId).apply()
         LocalBroadcastManager.getInstance(context).sendBroadcast(Intent(DEVICE).putExtra(TEXT, deviceId))
     }
+
+    fun deviceId(context: Context): String? = state(context).getString(DEVICE, null)
+
+    private fun state(context: Context) = context.getSharedPreferences("state", Context.MODE_PRIVATE)
 
     fun serverUrl(context: Context): String =
         context.getSharedPreferences("server", Context.MODE_PRIVATE)
